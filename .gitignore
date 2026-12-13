@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 内核（体积大，由用户自行下载）
+bin/mihomo
+bin/mihomo.exe
+bin/*.exe
+
+# 输出与临时文件
+*.json.out
+result.json
+nodespeed-*/
+.probe/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# WorkBuddy 内部数据
+.workbuddy/

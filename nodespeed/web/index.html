@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nodespeed · 节点测速</title>
+<style>
+:root {
+  --bg: #0f1115;
+  --panel: #171a21;
+  --panel-2: #1e222b;
+  --line: #2a2f3a;
+  --text: #e6e9ef;
+  --muted: #8b93a3;
+  --accent: #4f8cff;
+  --good: #3ecf8e;
+  --warn: #f5b942;
+  --bad: #ef5f5f;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  padding: 24px 28px 60px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; }
+
+header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+h1 { font-size: 22px; margin: 0; font-weight: 650; letter-spacing: .3px; }
+.ver { color: var(--muted); font-size: 12px; }
+.sub { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 16px; }
+.field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+.field input[type=text], .field input[type=number], .field select {
+  width: 100%;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 13px;
+  outline: none;
+}
+.field input:focus, .field select:focus { border-color: var(--accent); }
+.checks { display: flex; gap: 18px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+.checks label { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+
+.actions { display: flex; align-items: center; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
+button {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 7px;
+  padding: 9px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.1); }
+button:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+button.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); font-weight: 500; }
+button.ghost:hover { border-color: var(--accent); }
+
+.status { color: var(--muted); font-size: 13px; }
+.status b { color: var(--text); font-weight: 600; }
+
+.bar { height: 4px; background: var(--panel-2); border-radius: 2px; overflow: hidden; margin-top: 12px; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.stat .k { font-size: 12px; color: var(--muted); }
+.stat .v { font-size: 20px; font-weight: 650; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.stat .v small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 3px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 12px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+thead th:hover { color: var(--text); }
+thead th.act { color: var(--accent); }
+tbody td { padding: 9px 10px; border-bottom: 1px solid rgba(42,47,58,.55); vertical-align: middle; }
+tbody tr:hover { background: rgba(79,140,255,.05); }
+tbody tr.dead { color: #5c6473; }
+.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.name { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.chip { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.chip.ok { background: rgba(62,207,142,.14); color: var(--good); }
+.chip.mid { background: rgba(245,185,66,.14); color: var(--warn); }
+.chip.no { background: rgba(239,95,95,.14); color: var(--bad); }
+
+.speedcell { display: flex; align-items: center; gap: 10px; }
+.speedcell .track { flex: 1; min-width: 70px; height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; }
+.speedcell .fill { height: 100%; border-radius: 3px; }
+.speedcell .val { min-width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.err { color: var(--bad); font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
+.empty { text-align: center; color: var(--muted); padding: 36px 0; }
+.foot { color: var(--muted); font-size: 12px; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>nodespeed</h1>
+    <span class="ver" id="ver"></span>
+  </header>
+  <p class="sub">并发测代理节点的延迟与下载速度。每个节点走独立本地端口，互不串线。</p>
+
+  <div class="panel">
+    <div class="opts">
+      <div class="field" style="grid-column: span 2;">
+        <label>订阅来源（留空自动读取 Clash Verge）</label>
+        <input type="text" id="sub" placeholder="文件路径 或 https://订阅链接">
+      </div>
+      <div class="field">
+        <label>并发数</label>
+        <input type="number" id="workers" value="32" min="1" max="128">
+      </div>
+      <div class="field">
+        <label>下载采样（秒）</label>
+        <input type="number" id="duration" value="2" min="1" max="15" step="0.5">
+      </div>
+      <div class="field">
+        <label>最多测几个节点（0 不限）</label>
+        <input type="number" id="max_nodes" value="0" min="0">
+      </div>
+      <div class="field">
+        <label>握手超时（秒）</label>
+        <input type="number" id="timeout" value="2.5" min="1" max="10" step="0.5">
+      </div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="speed" checked> 测下载速度</label>
+      <label><input type="checkbox" id="exit" checked> 查出口 IP / 地区</label>
+    </div>
+    <div class="actions">
+      <button id="go">开始测速</button>
+      <button class="ghost" id="export">导出 JSON</button>
+      <span class="status" id="status">就绪</span>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="err" id="err"></div>
+  </div>
+
+  <div class="stats" id="stats" style="display:none">
+    <div class="stat"><div class="k">可用节点</div><div class="v" id="s_alive">—</div></div>
+    <div class="stat"><div class="k">最快</div><div class="v" id="s_fast">—</div></div>
+    <div class="stat"><div class="k">最低延迟</div><div class="v" id="s_low">—</div></div>
+    <div class="stat"><div class="k">总耗时</div><div class="v" id="s_time">—</div></div>
+  </div>
+
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:44px">#</th>
+          <th data-sort="name">节点</th>
+          <th data-sort="delay" class="num">延迟</th>
+          <th class="num">抖动</th>
+          <th class="num">丢包</th>
+          <th data-sort="speed">速度</th>
+          <th>出口 IP</th>
+          <th>地区</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="9" class="empty">点「开始测速」出结果</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="foot" id="foot"></p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let results = [];
+let sortKey = 'speed';
+let running = false;
+let elapsed = 0;
+let timer = null;
+
+function fmt(v, unit, digits = 0) {
+  return (v === null || v === undefined) ? '—' : `${Number(v).toFixed(digits)} ${unit}`;
+}
+
+function delayClass(ms) {
+  if (ms === null) return 'no';
+  if (ms < 200) return 'ok';
+  if (ms < 800) return 'mid';
+  return 'no';
+}
+
+function speedColor(mbps) {
+  if (mbps === null) return 'var(--muted)';
+  if (mbps >= 50) return 'var(--good)';
+  if (mbps >= 10) return 'var(--warn)';
+  return 'var(--bad)';
+}
+
+function sorted() {
+  const arr = results.slice();
+  arr.sort((a, b) => {
+    if (sortKey === 'name') return a.name.localeCompare(b.name, 'zh');
+    if (sortKey === 'delay') {
+      const x = a.delay_ms ?? 1e9, y = b.delay_ms ?? 1e9;
+      return x - y;
+    }
+    const x = a.speed_mbps ?? -1, y = b.speed_mbps ?? -1;
+    return y - x;
+  });
+  return arr;
+}
+
+function render() {
+  const tbody = $('rows');
+  if (!results.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty">点「开始测速」出结果</td></tr>';
+    $('stats').style.display = 'none';
+    return;
+  }
+  const maxSpeed = Math.max(...results.map(r => r.speed_mbps || 0), 1);
+  const arr = sorted();
+  tbody.innerHTML = arr.map((r, i) => {
+    const pct = r.speed_mbps ? Math.max(2, (r.speed_mbps / maxSpeed) * 100) : 0;
+    const dc = delayClass(r.delay_ms);
+    return `<tr class="${r.alive ? '' : 'dead'}">
+      <td class="num">${i + 1}</td>
+      <td class="name" title="${esc(r.name)}">${esc(r.name)}</td>
+      <td class="num">${r.delay_ms === null ? '—' : `<span class="chip ${dc}">${r.delay_ms.toFixed(0)} ms</span>`}</td>
+      <td class="num">${fmt(r.jitter_ms, 'ms')}</td>
+      <td class="num">${r.alive ? (r.loss * 100).toFixed(0) + '%' : '—'}</td>
+      <td><div class="speedcell">
+        <div class="track"><div class="fill" style="width:${pct}%;background:${speedColor(r.speed_mbps)}"></div></div>
+        <div class="val">${r.speed_mbps === null ? '—' : r.speed_mbps.toFixed(1) + ' Mbps'}</div>
+      </div></td>
+      <td>${esc(r.ip || '—')}</td>
+      <td>${esc(r.region || '—')}</td>
+      <td><span class="chip ${r.alive ? 'ok' : 'no'}">${esc(r.status)}</span></td>
+    </tr>`;
+  }).join('');
+
+  const alive = results.filter(r => r.alive);
+  const fast = alive.filter(r => r.speed_mbps !== null).sort((a, b) => b.speed_mbps - a.speed_mbps)[0];
+  const low = alive.filter(r => r.delay_ms !== null).sort((a, b) => a.delay_ms - b.delay_ms)[0];
+  $('stats').style.display = 'grid';
+  $('s_alive').innerHTML = `${alive.length}<small>/ ${results.length}</small>`;
+  $('s_fast').innerHTML = fast ? `${fast.speed_mbps.toFixed(1)}<small>Mbps</small>` : '—';
+  $('s_low').innerHTML = low ? `${low.delay_ms.toFixed(0)}<small>ms</small>` : '—';
+  $('s_time').innerHTML = `${elapsed.toFixed(1)}<small>s</small>`;
+  if (fast) $('s_fast').title = fast.name;
+  if (low) $('s_low').title = low.name;
+
+  document.querySelectorAll('thead th[data-sort]').forEach(th => {
+    th.classList.toggle('act', th.dataset.sort === sortKey);
+  });
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function setStatus(html) { $('status').innerHTML = html; }
+
+async function start() {
+  if (running) return;
+  const payload = {
+    sub: $('sub').value.trim(),
+    workers: +$('workers').value || 32,
+    duration: +$('duration').value || 2,
+    max_nodes: +$('max_nodes').value || 0,
+    timeout: +$('timeout').value || 2.5,
+    speed: $('speed').checked,
+    exit: $('exit').checked,
+  };
+  results = [];
+  elapsed = 0;
+  render();
+  $('err').textContent = '';
+  $('bar').style.width = '0%';
+  running = true;
+  $('go').disabled = true;
+  setStatus('启动中…');
+
+  try {
+    const r = await fetch('/api/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.message || '启动失败');
+  } catch (e) {
+    running = false;
+    $('go').disabled = false;
+    $('err').textContent = '启动失败：' + e.message;
+    return;
+  }
+  listen();
+  timer = setInterval(() => {
+    if (running) { elapsed += 0.1; $('s_time').innerHTML = `${elapsed.toFixed(1)}<small>s</small>`; }
+  }, 100);
+}
+
+function listen() {
+  const es = new EventSource('/api/events');
+  es.onmessage = ev => {
+    let d;
+    try { d = JSON.parse(ev.data); } catch { return; }
+    if (d.kind === 'stage') {
+      setStatus(`<b>${esc(d.stage)}</b>`);
+    } else if (d.kind === 'result') {
+      results.push(d.result);
+      setStatus(`<b>测速中</b> ${d.done}/${d.total}`);
+      $('bar').style.width = (d.done / d.total * 100) + '%';
+      render();
+    } else if (d.kind === 'done') {
+      elapsed = d.elapsed;
+      finish('完成', es);
+    } else if (d.kind === 'error') {
+      $('err').textContent = d.message;
+      finish('出错', es);
+    }
+  };
+  es.onerror = () => { if (!running) es.close(); };
+}
+
+function finish(text, es) {
+  running = false;
+  $('go').disabled = false;
+  $('bar').style.width = '100%';
+  setStatus(`<b>${text}</b> · 耗时 ${elapsed.toFixed(1)}s`);
+  if (timer) { clearInterval(timer); timer = null; }
+  if (es) es.close();
+  render();
+  fetch('/api/state').then(r => r.json()).then(s => {
+    if (s.source) $('foot').textContent = `订阅：${s.source}　内核：mihomo ${s.core}`;
+  }).catch(() => {});
+}
+
+document.querySelectorAll('thead th[data-sort]').forEach(th => {
+  th.addEventListener('click', () => { sortKey = th.dataset.sort; render(); });
+});
+
+$('go').addEventListener('click', start);
+$('export').addEventListener('click', () => {
+  if (!results.length) return;
+  const blob = new Blob([JSON.stringify({elapsed_sec: +elapsed.toFixed(1), nodes: sorted()}, null, 2)],
+                        {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `nodespeed-${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.json`;
+  a.click();
+});
+
+fetch('/api/state').then(r => r.json()).then(s => {
+  if (s.running) { running = true; $('go').disabled = true; listen(); }
+}).catch(() => {});
+</script>
+</body>
+</html>

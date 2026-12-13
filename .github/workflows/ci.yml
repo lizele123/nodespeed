@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: 语法检查
+        run: python -m compileall -q nodespeed
+
+      - name: 导入检查（确认零第三方依赖）
+        run: |
+          python -c "import nodespeed; print('nodespeed', nodespeed.__version__)"
+          python -m nodespeed --version
+          python -m nodespeed --help > /dev/null
+
+      - name: 确认没有引入第三方依赖
+        run: |
+          python - <<'PY'
+          import ast, pathlib, sys
+          stdlib = set(sys.stdlib_module_names)
+          bad = []
+          for p in pathlib.Path("nodespeed").rglob("*.py"):
+              tree = ast.parse(p.read_text(encoding="utf-8"))
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.Import):
+                      names = [a.name.split(".")[0] for a in node.names]
+                  elif isinstance(node, ast.ImportFrom):
+                      names = [(node.module or "").split(".")[0]] if node.level == 0 else []
+                  else:
+                      continue
+                  for n in names:
+                      if n and n not in stdlib and n not in ("nodespeed",):
+                          bad.append(f"{p}: {n}")
+          if bad:
+              print("发现第三方依赖：")
+              print("\n".join(bad))
+              sys.exit(1)
+          print("OK: 仅使用标准库")
+          PY
