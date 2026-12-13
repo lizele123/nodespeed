@@ -40,6 +40,19 @@ h1 { font-size: 22px; margin: 0; font-weight: 650; letter-spacing: .3px; }
   margin-bottom: 16px;
 }
 
+/* 实时测速曲线 */
+.live { display: grid; grid-template-columns: 1fr 300px; gap: 16px; align-items: stretch; }
+@media (max-width: 900px) { .live { grid-template-columns: 1fr; } }
+.chartbox { position: relative; height: 220px; }
+.chartbox canvas { width: 100%; height: 100%; display: block; }
+.livebox { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.bignum { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.bignum small { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+.livelabel { font-size: 12px; color: var(--muted); }
+.nowtesting { font-size: 14px; color: var(--text); min-height: 22px; }
+.nowtesting .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
 .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 16px; }
 .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
 .field input[type=text], .field input[type=number], .field select {
@@ -122,45 +135,81 @@ tbody tr.dead { color: #5c6473; }
 <body>
 <div class="wrap">
   <header>
-    <h1>nodespeed</h1>
+    <h1>节点测速</h1>
     <span class="ver" id="ver"></span>
   </header>
   <p class="sub">并发测代理节点的延迟与下载速度。每个节点走独立本地端口，互不串线。</p>
 
+  <div class="panel" id="guide" style="border-color:var(--accent)">
+    <div style="font-size:13px;line-height:1.8">
+      <b>三步用法：</b>
+      ① 点下面的 <b>开始测速</b>（订阅留空会自动读 Clash Verge）
+      ② 看中间曲线实时爬升
+      ③ 测完按速度排序，最快的在最上面
+    </div>
+  </div>
+
   <div class="panel">
-    <div class="opts">
-      <div class="field" style="grid-column: span 2;">
-        <label>订阅来源（留空自动读取 Clash Verge）</label>
-        <input type="text" id="sub" placeholder="文件路径 或 https://订阅链接">
-      </div>
-      <div class="field">
-        <label>并发数</label>
-        <input type="number" id="workers" value="32" min="1" max="128">
-      </div>
-      <div class="field">
-        <label>下载采样（秒）</label>
-        <input type="number" id="duration" value="2" min="1" max="15" step="0.5">
-      </div>
-      <div class="field">
-        <label>最多测几个节点（0 不限）</label>
-        <input type="number" id="max_nodes" value="0" min="0">
-      </div>
-      <div class="field">
-        <label>握手超时（秒）</label>
-        <input type="number" id="timeout" value="2.5" min="1" max="10" step="0.5">
-      </div>
-    </div>
-    <div class="checks">
-      <label><input type="checkbox" id="speed" checked> 测下载速度</label>
-      <label><input type="checkbox" id="exit" checked> 查出口 IP / 地区</label>
-    </div>
-    <div class="actions">
+    <div class="actions" style="margin-top:0">
       <button id="go">开始测速</button>
       <button class="ghost" id="export">导出 JSON</button>
+      <button class="ghost" id="toggleAdv">高级选项</button>
       <span class="status" id="status">就绪</span>
     </div>
     <div class="bar"><i id="bar"></i></div>
     <div class="err" id="err"></div>
+
+    <div id="adv" style="display:none;margin-top:16px">
+      <div class="opts">
+        <div class="field" style="grid-column: span 2;">
+          <label>订阅来源（留空自动读取 Clash Verge）</label>
+          <input type="text" id="sub" placeholder="文件路径 或 https://订阅链接">
+        </div>
+        <div class="field">
+          <label>并发数</label>
+          <input type="number" id="workers" value="32" min="1" max="128">
+        </div>
+        <div class="field">
+          <label>下载采样（秒）</label>
+          <input type="number" id="duration" value="2" min="1" max="15" step="0.5">
+        </div>
+        <div class="field">
+          <label>最多测几个节点（0 不限）</label>
+          <input type="number" id="max_nodes" value="0" min="0">
+        </div>
+        <div class="field">
+          <label>握手超时（秒）</label>
+          <input type="number" id="timeout" value="2.5" min="1" max="10" step="0.5">
+        </div>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="speed" checked> 测下载速度</label>
+        <label><input type="checkbox" id="exit" checked> 查出口 IP / 地区</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="livePanel" style="display:none">
+    <div class="live">
+      <div>
+        <div class="livelabel">实时下载速度（Mbps）</div>
+        <div class="chartbox"><canvas id="chart"></canvas></div>
+      </div>
+      <div class="livebox">
+        <div>
+          <div class="livelabel">当前最快</div>
+          <div class="bignum" id="liveSpeed">—<small>Mbps</small></div>
+        </div>
+        <div>
+          <div class="livelabel">正在测</div>
+          <div class="nowtesting" id="nowTesting"><span class="dot"></span><span>准备中</span></div>
+        </div>
+        <div>
+          <div class="livelabel">已完成 / 总数</div>
+          <div class="bignum" id="liveCount" style="font-size:24px">0<small>/ 0</small></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="stats" id="stats" style="display:none">
@@ -200,6 +249,7 @@ let results = [];
 let sortKey = 'speed';
 let running = false;
 let elapsed = 0;
+let liveTotal = 0;
 let timer = null;
 
 function fmt(v, unit, digits = 0) {
@@ -284,6 +334,90 @@ function esc(s) {
 
 function setStatus(html) { $('status').innerHTML = html; }
 
+// ---------- 实时曲线 ----------
+// 每 500ms 采一次「已完成节点里的最高速度」，画出随时间爬升的曲线。
+// 这样能看着速度一格一格涨上来，而不是等全部跑完才知道结果。
+const series = [];
+let seriesTimer = null;
+
+function pushSample() {
+  const speeds = results.filter(r => r.speed_mbps !== null).map(r => r.speed_mbps);
+  const cur = speeds.length ? Math.max(...speeds) : 0;
+  series.push({ t: elapsed, v: cur });
+  if (series.length > 240) series.shift();
+  drawChart();
+  $('liveSpeed').innerHTML = cur ? `${cur.toFixed(1)}<small>Mbps</small>` : '—<small>Mbps</small>';
+  $('liveCount').innerHTML = `${results.length}<small>/ ${liveTotal || '?'}</small>`;
+}
+
+function drawChart() {
+  const cv = $('chart');
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * dpr || cv.height !== h * dpr) {
+    cv.width = w * dpr; cv.height = h * dpr;
+  }
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+
+  const pad = { l: 42, r: 10, t: 10, b: 22 };
+  const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+  const maxV = Math.max(...series.map(s => s.v), 1);
+  const niceMax = Math.ceil(maxV);
+
+  // 网格与纵轴刻度
+  g.strokeStyle = '#2a2f3a'; g.lineWidth = 1;
+  g.fillStyle = '#8b93a3'; g.font = '11px "Segoe UI", sans-serif';
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + ph * (1 - i / 4);
+    g.beginPath(); g.moveTo(pad.l, y); g.lineTo(w - pad.r, y); g.stroke();
+    g.fillText((niceMax * i / 4).toFixed(niceMax < 4 ? 1 : 0), pad.l - 6, y);
+  }
+
+  if (series.length < 2) return;
+
+  // 面积
+  const pts = series.map((s, i) => [
+    pad.l + pw * (i / (series.length - 1)),
+    pad.t + ph * (1 - s.v / niceMax),
+  ]);
+  const grad = g.createLinearGradient(0, pad.t, 0, pad.t + ph);
+  grad.addColorStop(0, 'rgba(79,140,255,.35)');
+  grad.addColorStop(1, 'rgba(79,140,255,0)');
+  g.beginPath();
+  g.moveTo(pts[0][0], pad.t + ph);
+  pts.forEach(p => g.lineTo(p[0], p[1]));
+  g.lineTo(pts[pts.length - 1][0], pad.t + ph);
+  g.closePath();
+  g.fillStyle = grad; g.fill();
+
+  // 线
+  g.beginPath();
+  pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
+  g.strokeStyle = '#4f8cff'; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+
+  // 末端圆点
+  const last = pts[pts.length - 1];
+  g.beginPath(); g.arc(last[0], last[1], 3.5, 0, Math.PI * 2);
+  g.fillStyle = '#4f8cff'; g.fill();
+}
+
+function startLive() {
+  series.length = 0;
+  $('livePanel').style.display = 'block';
+  pushSample();
+  if (seriesTimer) clearInterval(seriesTimer);
+  seriesTimer = setInterval(pushSample, 500);
+}
+
+function stopLive() {
+  if (seriesTimer) { clearInterval(seriesTimer); seriesTimer = null; }
+  pushSample();
+}
+
 async function start() {
   if (running) return;
   const payload = {
@@ -297,12 +431,14 @@ async function start() {
   };
   results = [];
   elapsed = 0;
+  liveTotal = 0;
   render();
   $('err').textContent = '';
   $('bar').style.width = '0%';
   running = true;
   $('go').disabled = true;
   setStatus('启动中…');
+  startLive();
 
   try {
     const r = await fetch('/api/start', {
@@ -333,11 +469,17 @@ function listen() {
       setStatus(`<b>${esc(d.stage)}</b>`);
     } else if (d.kind === 'result') {
       results.push(d.result);
+      liveTotal = d.total;
+      const nm = esc(d.result.name);
+      $('nowTesting').innerHTML = d.result.alive
+        ? `<span class="dot"></span><span>${nm} · ${d.result.delay_ms ? d.result.delay_ms.toFixed(0) + 'ms' : ''} ${d.result.speed_mbps !== null ? d.result.speed_mbps.toFixed(1) + 'Mbps' : ''}</span>`
+        : `<span class="dot" style="background:var(--bad)"></span><span>${nm} · 超时</span>`;
       setStatus(`<b>测速中</b> ${d.done}/${d.total}`);
       $('bar').style.width = (d.done / d.total * 100) + '%';
       render();
     } else if (d.kind === 'done') {
       elapsed = d.elapsed;
+      $('nowTesting').innerHTML = '<span>全部完成</span>';
       finish('完成', es);
     } else if (d.kind === 'error') {
       $('err').textContent = d.message;
@@ -354,6 +496,7 @@ function finish(text, es) {
   setStatus(`<b>${text}</b> · 耗时 ${elapsed.toFixed(1)}s`);
   if (timer) { clearInterval(timer); timer = null; }
   if (es) es.close();
+  stopLive();
   render();
   fetch('/api/state').then(r => r.json()).then(s => {
     if (s.source) $('foot').textContent = `订阅：${s.source}　内核：mihomo ${s.core}`;
@@ -365,6 +508,12 @@ document.querySelectorAll('thead th[data-sort]').forEach(th => {
 });
 
 $('go').addEventListener('click', start);
+$('toggleAdv').addEventListener('click', () => {
+  const el = $('adv');
+  const open = el.style.display === 'none';
+  el.style.display = open ? 'block' : 'none';
+  $('toggleAdv').textContent = open ? '收起选项' : '高级选项';
+});
 $('export').addEventListener('click', () => {
   if (!results.length) return;
   const blob = new Blob([JSON.stringify({elapsed_sec: +elapsed.toFixed(1), nodes: sorted()}, null, 2)],
@@ -376,8 +525,10 @@ $('export').addEventListener('click', () => {
 });
 
 fetch('/api/state').then(r => r.json()).then(s => {
-  if (s.running) { running = true; $('go').disabled = true; listen(); }
+  if (s.running) { running = true; $('go').disabled = true; liveTotal = s.total; startLive(); listen(); }
 }).catch(() => {});
+
+window.addEventListener('resize', () => { if (series.length) drawChart(); });
 </script>
 </body>
 </html>

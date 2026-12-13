@@ -27,3 +27,8 @@ Thumbs.db
 
 # WorkBuddy 内部数据
 .workbuddy/
+
+# PyInstaller 打包产物
+build/
+dist/
+*.spec

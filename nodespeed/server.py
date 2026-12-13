@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import queue
+import sys
 import threading
 import time
 import webbrowser
@@ -20,7 +21,11 @@ from .runner import RunOptions, run
 from .speedtest import Result, sort_results
 
 HERE = Path(__file__).resolve().parent
-INDEX = HERE / "web" / "index.html"
+# 打包成 exe 后 web 资源在 sys._MEIPASS 下
+if hasattr(sys, "_MEIPASS"):
+    INDEX = Path(sys._MEIPASS) / "web" / "index.html"
+else:
+    INDEX = HERE / "web" / "index.html"
 
 
 class State:
@@ -220,19 +225,36 @@ class Handler(BaseHTTPRequestHandler):
             return
 
 
-def serve(host: str = "127.0.0.1", port: int = 8787, open_browser: bool = True) -> None:
+def serve(host: str = "127.0.0.1", port: int = 8787, open_browser: bool = True,
+          autostart: bool = False) -> None:
     srv = ThreadingHTTPServer((host, port), Handler)
     url = f"http://{host}:{port}"
-    print(f"nodespeed 已启动: {url}")
-    print("按 Ctrl+C 停止\n")
+    print(f"节点测速已启动：{url}")
+    print("浏览器会自动打开，测速会自动开始。")
+    print("关掉这个黑色窗口即可停止。\n")
+
     if open_browser:
         try:
             webbrowser.open(url)
         except Exception:  # noqa: BLE001
             pass
+
+    if autostart:
+        # 双击 exe 的场景：用户不想再点一次按钮
+        threading.Timer(1.2, lambda: _autostart(url)).start()
+
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\n已停止")
     finally:
         srv.server_close()
+
+
+def _autostart(url: str) -> None:
+    """页面打开后自动跑一轮，用默认参数（读 Clash Verge 订阅）。"""
+    if STATE.running:
+        return
+    opts = RunOptions(workers=32, duration=2.0, delay_tries=2, delay_timeout=2.5)
+    STATE.reset()
+    threading.Thread(target=_worker, args=(opts,), daemon=True).start()
