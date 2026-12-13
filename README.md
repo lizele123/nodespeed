@@ -16,13 +16,21 @@
   - 下载源按出口地区选，多源轮换 + 限流冷却，避免单一源被 429 打爆。
   - 下载前预热 64KB，把慢启动排除在带宽计算之外。
 
+## 下载（免装 Python）
+
+**Windows 单文件 exe**：[nodespeed-win64.exe](https://github.com/lizele123/nodespeed/releases/download/v0.2.0/nodespeed-win64.exe)（8.5 MB，Win10/11 x64）
+
+双击 → 浏览器自动打开 → 测速自动开始，结果实时显示。
+
+Release 页：https://github.com/lizele123/nodespeed/releases
+
 ## 依赖
 
-1. Python 3.9+
-2. mihomo 内核（任选其一）
+1. mihomo 内核（exe 和源码都需要）
    - 已装 Clash Verge → 自动找到，不用管
    - 或下载内核放到 `bin/mihomo.exe`（[mihomo releases](https://github.com/MetaCubeX/mihomo/releases)）
    - 或 `--core <路径>` / 环境变量 `MIHOMO_BIN`
+2. 只有跑源码才需要 Python 3.9+；exe 不需要
 
 ## 用法
 
@@ -134,6 +142,16 @@ python -m nodespeed --json > result.json
 **Q: 出口地区和节点名不符**
 正常。机场常把节点套中转，例如名字叫「美国」但出口 IP 归属香港。
 工具显示的是真实出口地区，不是节点名。
+
+## 自己打包 exe
+
+```bash
+pip install pyinstaller
+python -m PyInstaller nodespeed.spec --noconfirm
+# 产物：dist/节点测速.exe
+```
+
+`nodespeed.spec` 已排除 tkinter/numpy/pandas 等大库，单文件 8.5 MB。
 
 ## License
 
